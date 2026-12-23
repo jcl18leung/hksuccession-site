@@ -2040,7 +2040,9 @@
       if (!config?.enabled) return;
       document.getElementById("compound-privacy-notice").hidden = false;
       const consentLabel = document.createElement("label");
+      consentLabel.className = "form-note";
       const consent = document.createElement("input");
+      consent.style.width = "auto";
       consent.type = "checkbox";
       consent.name = "compoundConsent";
       consent.required = true;
@@ -2110,7 +2112,9 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ ...payload, submission_key: previousIntake.key, turnstile_token: intakeToken })
           });
-          received = response.ok && (await response.json()).ok === true;
+          const result = await response.json();
+          formStatus.dataset.intakeResult = result.code || "unknown";
+          received = response.ok && result.ok === true;
         } else {
           if (config?.enabled !== false) throw Error("Intake configuration unavailable");
           const response = await fetch(form.action, {
