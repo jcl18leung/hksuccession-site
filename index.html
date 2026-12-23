@@ -158,6 +158,8 @@
     .header-right { display: flex; align-items: center; gap: 20px; }
     .nav-links { display: flex; gap: 22px; list-style: none; color: var(--ink-soft); font-size: .83rem; }
     .nav-links a:hover { color: var(--wine); }
+    .compound-sign-in { display: inline-flex; align-items: center; min-height: 44px; color: var(--wine); font-size: .83rem; font-weight: 600; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+    .compound-sign-in:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     .language-switch { display: flex; align-items: center; gap: 6px; padding-left: 18px; border-left: 1px solid var(--line); color: var(--muted); font-size: .74rem; }
     .lang-btn { border: 0; background: transparent; color: var(--muted); padding: 4px 2px; }
     .lang-btn.active, .lang-btn:hover { color: var(--wine); }
@@ -606,7 +608,8 @@
       .brand-name { font-size: 1.08rem; }
       .brand-tag { display: none; }
       .brand { font-size: 1.08rem; }
-      .header-right { gap: 10px; }
+      .header-inner { flex-wrap: wrap; column-gap: 12px; row-gap: 0; }
+      .header-right { gap: 10px; flex-wrap: wrap; }
       .language-switch { padding-left: 0; border-left: 0; }
       .header-cta { min-height: 40px; padding: 0 12px; font-size: .72rem; }
       h1 { font-size: clamp(2.7rem, 12.4vw, 4.3rem); }
@@ -890,6 +893,8 @@
             <li><a href="#advisory" data-i18n="navAdvisory">顧問方式</a></li>
           </ul>
         </nav>
+
+        <a class="compound-sign-in" href="https://app.hksuccession.com/" data-i18n="compoundSignIn">Compound 登入</a>
 
         <div class="language-switch">
           <button type="button" class="lang-btn" data-lang="zh-Hant">繁中</button>
@@ -1324,7 +1329,7 @@
           </span>
         </span>
       </div>
-      <div>© <span id="year"></span> Second Wind. <span data-i18n="footerRights">保留所有權利。</span> · <a href="https://app.hksuccession.com/" data-i18n="compoundSignIn" style="text-decoration: underline">Compound 登入</a></div>
+      <div>© <span id="year"></span> Second Wind. <span data-i18n="footerRights">保留所有權利。</span></div>
     </div>
   </footer>
 
