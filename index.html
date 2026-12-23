@@ -1252,6 +1252,14 @@
 
               <button type="submit" class="btn" data-i18n="formSubmit">提交保密查詢</button>
               <div class="form-note" data-i18n="formNote">提交內容只用作初步聯絡。未經同意，不會向潛在承接方或第三方披露公司資料。</div>
+              <details id="compound-privacy-notice" class="form-note" hidden>
+                <summary data-i18n="compoundPrivacyTitle">個人資料收集聲明</summary>
+                <p data-i18n="compoundPrivacyUse">Second Wind 使用你提交的資料處理及回覆企業交棒查詢。提交查詢屬自願。標示為必填的資料是提交所需資料，如未提供，表格將無法提交。</p>
+                <p data-i18n="compoundPrivacyHandling">查詢資料會由 Second Wind 的獲授權人員處理，並由協助網站驗證、託管及儲存的服務供應商處理。我們只在處理查詢及履行適用責任所需期間保留資料。</p>
+                <p><span data-i18n="compoundPrivacyContact">如要查閱或更正個人資料，請聯絡 Second Wind 私隱事務聯絡人：</span>
+                  <a href="mailto:privacy@hksuccession.com">privacy@hksuccession.com</a>
+                </p>
+              </details>
               <div id="form-status" class="form-status" aria-live="polite"></div>
             </form>
           </div>
@@ -1443,7 +1451,12 @@
         formSubmit: "提交保密查詢",
         formNote: "提交內容只用作初步聯絡。未經同意，不會向潛在承接方或第三方披露公司資料。",
         footerRights: "保留所有權利。",
-        compoundSignIn: "Compound 登入"
+        compoundSignIn: "Compound 登入",
+        compoundIntakeConsent: "我同意Second Wind使用上述資料處理及回覆此查詢。",
+        compoundPrivacyTitle: "個人資料收集聲明",
+        compoundPrivacyUse: "Second Wind 使用你提交的資料處理及回覆企業交棒查詢。提交查詢屬自願。標示為必填的資料是提交所需資料，如未提供，表格將無法提交。",
+        compoundPrivacyHandling: "查詢資料會由 Second Wind 的獲授權人員處理，並由協助網站驗證、託管及儲存的服務供應商處理。我們只在處理查詢及履行適用責任所需期間保留資料。",
+        compoundPrivacyContact: "如要查閱或更正個人資料，請聯絡 Second Wind 私隱事務聯絡人："
       },
 
       en: {
@@ -1553,7 +1566,12 @@
         formSubmit: "Send Confidential Inquiry",
         formNote: "Information submitted here is used only for the initial conversation. Company information will not be shared with a potential successor or any third party without permission.",
         footerRights: "All rights reserved.",
-        compoundSignIn: "Compound Sign In"
+        compoundSignIn: "Compound Sign In",
+        compoundIntakeConsent: "I agree that Second Wind may use these details to handle and respond to this enquiry.",
+        compoundPrivacyTitle: "Personal Information Collection Notice",
+        compoundPrivacyUse: "Second Wind uses the details you provide to handle and respond to your business succession enquiry. Making an enquiry is voluntary. You need to complete the required fields to submit the form.",
+        compoundPrivacyHandling: "Authorised Second Wind staff and our verification, hosting and storage providers process these details. We keep them for as long as needed to handle your enquiry and meet applicable obligations.",
+        compoundPrivacyContact: "To access or correct your personal data, contact the Second Wind Privacy Contact at "
       }
     };
 
@@ -2011,6 +2029,45 @@
     const formStatus = document.getElementById("form-status");
     const submitButton = form.querySelector('button[type="submit"]');
 
+    const intakeConfig = fetch("/api/intake-config", { cache: "no-store" })
+      .then(async response => response.ok ? response.json() : null)
+      .catch(() => null);
+    let intakeWidget = null;
+    let intakeToken = "";
+    let previousIntake = null;
+
+    intakeConfig.then(config => {
+      if (!config?.enabled) return;
+      document.getElementById("compound-privacy-notice").hidden = false;
+      const consentLabel = document.createElement("label");
+      const consent = document.createElement("input");
+      consent.type = "checkbox";
+      consent.name = "compoundConsent";
+      consent.required = true;
+      const consentText = document.createElement("span");
+      consentText.dataset.i18n = "compoundIntakeConsent";
+      const language = document.documentElement.lang.startsWith("zh") ? "zh-Hant" : "en";
+      consentText.textContent = translations[language].compoundIntakeConsent;
+      consentLabel.append(consent, " ", consentText);
+      form.querySelector('button[type="submit"]').before(consentLabel);
+      const challenge = document.createElement("div");
+      form.querySelector("#form-status").before(challenge);
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onload = () => {
+        if (!window.turnstile) return;
+        intakeWidget = window.turnstile.render(challenge, {
+          sitekey: config.siteKey,
+          action: "seller_intake",
+          callback: token => { intakeToken = token; },
+          "expired-callback": () => { intakeToken = ""; },
+          "error-callback": () => { intakeToken = ""; }
+        });
+      };
+      document.head.append(script);
+    });
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const language = document.documentElement.lang.startsWith("zh") ? "zh-Hant" : "en";
@@ -2022,13 +2079,50 @@
       submitButton.textContent = language === "zh-Hant" ? "傳送中…" : "Sending…";
 
       try {
-        const response = await fetch(form.action, {
-          method: form.method,
-          body: new FormData(form),
-          headers: { Accept: "application/json" }
-        });
+        const config = await intakeConfig;
+        let received;
+        if (config?.enabled) {
+          if (!intakeToken) {
+            formStatus.textContent = language === "zh-Hant"
+              ? "請先完成驗證，然後再提交。"
+              : "Complete the verification before submitting.";
+            formStatus.classList.add("error");
+            return;
+          }
+          const fields = new FormData(form);
+          const payload = {
+            name: fields.get("name").trim(),
+            contact: [fields.get("email"), fields.get("phone")].map(value => value.trim()).join(" / "),
+            language,
+            sector: "",
+            seller_goals: [fields.get("company"), fields.get("message")].map(value => value.trim()).join("\n"),
+            landing_page: "/",
+            notice_version: config.noticeVersion,
+            consent: fields.get("compoundConsent") === "on",
+            honey: fields.get("_honey")
+          };
+          const fingerprint = JSON.stringify(payload);
+          if (previousIntake?.fingerprint !== fingerprint) {
+            previousIntake = { fingerprint, key: crypto.randomUUID() };
+          }
+          const response = await fetch("/api/seller-intake", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...payload, submission_key: previousIntake.key, turnstile_token: intakeToken })
+          });
+          received = response.ok && (await response.json()).ok === true;
+        } else {
+          if (config?.enabled !== false) throw Error("Intake configuration unavailable");
+          const response = await fetch(form.action, {
+            method: form.method,
+            body: new FormData(form),
+            headers: { Accept: "application/json" }
+          });
+          received = response.ok;
+        }
 
-        if (response.ok) {
+        if (received) {
+          previousIntake = null;
           formStatus.textContent = language === "zh-Hant"
             ? "謝謝。您的查詢已收到，我們會以保密方式與您聯絡。"
             : "Thank you. Your inquiry has been received and will be handled confidentially.";
@@ -2046,6 +2140,10 @@
           : "There was a connection problem. Please try again.";
         formStatus.classList.add("error");
       } finally {
+        if (intakeWidget !== null) {
+          intakeToken = "";
+          window.turnstile.reset(intakeWidget);
+        }
         submitButton.disabled = false;
         submitButton.textContent = originalText;
       }
