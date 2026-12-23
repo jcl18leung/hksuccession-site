@@ -2080,6 +2080,7 @@
       submitButton.disabled = true;
       submitButton.textContent = language === "zh-Hant" ? "傳送中…" : "Sending…";
 
+      let submittedToken = false;
       try {
         const config = await intakeConfig;
         let received;
@@ -2107,6 +2108,7 @@
           if (previousIntake?.fingerprint !== fingerprint) {
             previousIntake = { fingerprint, key: crypto.randomUUID() };
           }
+          submittedToken = true;
           const response = await fetch("/api/seller-intake", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -2144,7 +2146,7 @@
           : "There was a connection problem. Please try again.";
         formStatus.classList.add("error");
       } finally {
-        if (intakeWidget !== null) {
+        if (submittedToken && intakeWidget !== null) {
           intakeToken = "";
           window.turnstile.reset(intakeWidget);
         }

@@ -18,14 +18,28 @@ export async function handleSellerIntake(request,env,fetcher=fetch){
     const token=clean('turnstile_token',2048),key=clean('submission_key',100),name=clean('name',150),contact=clean('contact',250),language=clean('language',10),sector=clean('sector',150,false),seller_goals=clean('seller_goals',2000,false),landing_page=clean('landing_page',300);
     if(!/^[0-9a-f-]{36}$/i.test(key)||!['en','zh-Hant','zh-Hans'].includes(language)||!['/','/en/','/zh-hans/'].includes(landing_page))return response(400,'invalid_request');
     stage='verification';
-    const verificationForm = new URLSearchParams({secret:env.TURNSTILE_SECRET_KEY,response:token});
-    const verify=await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
-      method:'POST',
-      headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},
-      body:verificationForm.toString(),
-      redirect:'error'
+    const verificationForm = new URLSearchParams({
+      secret:env.TURNSTILE_SECRET_KEY,response:token,idempotency_key:key
     });
-    const verdict=verify.ok?await verify.json():{};
+    let verdict;
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        const verify=await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
+          method:'POST',
+          headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},
+          body:verificationForm.toString(),
+          signal:AbortSignal.timeout(4000),
+          redirect:'error'
+        });
+        if(!verify.ok)throw new Error('Siteverify unavailable');
+        verdict=await verify.json();
+        if(!verdict?.['error-codes']?.includes('internal-error'))break;
+        verdict=null;
+      }catch{
+        verdict=null;
+      }
+    }
+    if(!verdict)return response(503,'verification_unavailable');
     if(verdict.success!==true||verdict.hostname!==env.TURNSTILE_HOSTNAME||verdict.action!=='seller_intake')return response(403,'verification_failed');
     // The production Worker has exactly one private intake destination.
     const endpoint='https://app.hksuccession.com/bridge/seller-intake';
